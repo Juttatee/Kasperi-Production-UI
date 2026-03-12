@@ -1,0 +1,766 @@
+import React, { useMemo, useState } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AlertTriangle, Package, ShoppingCart, Scissors, Clock3, Plus, Trash2, Save, Download, Archive, Copy } from "lucide-react";
+
+const initialProducts = [
+  {
+    sku: "FT-BLK",
+    name: "Fold Top Musta",
+    archived: false,
+    bom: [
+      { material: "Sohre Black 2.5mm", qty: 0.482, unit: "m²" },
+      { material: "Sohre Black 3mm", qty: 0.206, unit: "m²" },
+      { material: "Virgilio Black 1.6mm", qty: 0.321, unit: "m²" },
+      { material: "Black rivets", qty: 12, unit: "pcs" },
+      { material: "Basic metal hardware", qty: 1, unit: "set" },
+      { material: "Black thread", qty: 18, unit: "m" },
+    ],
+  },
+  {
+    sku: "FT-SMALL-BRN",
+    name: "Small Fold Top Ruskea",
+    archived: false,
+    bom: [
+      { material: "Sohre Brown 2.5mm", qty: 0.303, unit: "m²" },
+      { material: "Sohre Brown 3mm", qty: 0.138, unit: "m²" },
+      { material: "Brown thread", qty: 15, unit: "m" },
+      { material: "Copper rivets", qty: 10, unit: "pcs" },
+      { material: "Basic metal hardware", qty: 1, unit: "set" },
+    ],
+  },
+  {
+    sku: "BP-LARGE-BRN",
+    name: "Iso Reppu Ruskea",
+    archived: false,
+    bom: [
+      { material: "Sohre Brown 2.5mm", qty: 0.62, unit: "m²" },
+      { material: "Sohre Brown 3mm", qty: 0.24, unit: "m²" },
+      { material: "Brown thread", qty: 22, unit: "m" },
+      { material: "Copper rivets", qty: 16, unit: "pcs" },
+      { material: "Basic metal hardware", qty: 1, unit: "set" },
+    ],
+  },
+  {
+    sku: "ATT-BRN",
+    name: "Attaché Ruskea",
+    archived: false,
+    bom: [
+      { material: "Sohre Brown 2mm", qty: 0.33, unit: "m²" },
+      { material: "Sohre Brown 2.5mm", qty: 0.27, unit: "m²" },
+      { material: "Sohre Brown 3mm", qty: 0.09, unit: "m²" },
+      { material: "Brown thread", qty: 20, unit: "m" },
+      { material: "Copper rivets", qty: 14, unit: "pcs" },
+      { material: "Basic metal hardware", qty: 1, unit: "set" },
+    ],
+  },
+  {
+    sku: "PUUKKO-SHT-BRN",
+    name: "Puukon tuppi ruskea",
+    archived: false,
+    bom: [
+      { material: "Sohre Brown 2.5mm", qty: 0.045, unit: "m²" },
+      { material: "0.8mm thread", qty: 3, unit: "m" },
+      { material: "Copper rivets", qty: 1, unit: "pcs" },
+    ],
+  },
+];
+
+const inventorySeed = [
+  { material: "Sohre Black 2.5mm", onHand: 8.5, unit: "m²", reorderPoint: 3.0, supplier: "Sohre" },
+  { material: "Sohre Black 3mm", onHand: 3.2, unit: "m²", reorderPoint: 1.5, supplier: "Sohre" },
+  { material: "Virgilio Black 1.6mm", onHand: 2.1, unit: "m²", reorderPoint: 1.5, supplier: "Virgilio" },
+  { material: "Sohre Brown 2mm", onHand: 2.3, unit: "m²", reorderPoint: 1.0, supplier: "Sohre" },
+  { material: "Sohre Brown 2.5mm", onHand: 6.6, unit: "m²", reorderPoint: 2.5, supplier: "Sohre" },
+  { material: "Sohre Brown 3mm", onHand: 2.0, unit: "m²", reorderPoint: 1.5, supplier: "Sohre" },
+  { material: "Black rivets", onHand: 260, unit: "pcs", reorderPoint: 100, supplier: "Hardware vendor" },
+  { material: "Copper rivets", onHand: 180, unit: "pcs", reorderPoint: 100, supplier: "Hardware vendor" },
+  { material: "Basic metal hardware", onHand: 75, unit: "set", reorderPoint: 30, supplier: "Hardware vendor" },
+  { material: "Brown thread", onHand: 640, unit: "m", reorderPoint: 200, supplier: "Thread supplier" },
+  { material: "Black thread", onHand: 410, unit: "m", reorderPoint: 200, supplier: "Thread supplier" },
+  { material: "0.8mm thread", onHand: 120, unit: "m", reorderPoint: 40, supplier: "Thread supplier" },
+];
+
+const plannedSeed = [
+  { batchNo: "#183", sku: "FT-BLK", quantity: 12, due: "2026-03-26", status: "Planned", completed: false },
+  { batchNo: "#184", sku: "BP-LARGE-BRN", quantity: 8, due: "2026-04-02", status: "Planned", completed: false },
+  { batchNo: "#185", sku: "PUUKKO-SHT-BRN", quantity: 20, due: "2026-04-05", status: "Planned", completed: false },
+];
+
+function num(n) {
+  const safe = Number.isFinite(Number(n)) ? Number(n) : 0;
+  return new Intl.NumberFormat("fi-FI", { maximumFractionDigits: 3 }).format(safe);
+}
+
+function getProductFromList(list, sku) {
+  return list.find((p) => p.sku === sku);
+}
+
+function SectionTable({ children }) {
+  return <div className="overflow-x-auto">{children}</div>;
+}
+
+export default function VerstasPlannerPrototype() {
+  const [products, setProducts] = useState(initialProducts);
+  const [inventory, setInventory] = useState(inventorySeed);
+  const [planned, setPlanned] = useState(plannedSeed);
+  const [newSku, setNewSku] = useState("FT-BLK");
+  const [newQty, setNewQty] = useState("10");
+  const [newDue, setNewDue] = useState("2026-04-15");
+  const [selectedSku, setSelectedSku] = useState("FT-BLK");
+  const [newProductSku, setNewProductSku] = useState("");
+  const [newProductName, setNewProductName] = useState("");
+  const [newBomMaterial, setNewBomMaterial] = useState("");
+  const [newBomQty, setNewBomQty] = useState("");
+  const [newBomUnit, setNewBomUnit] = useState("m²");
+  const [copyFromSku, setCopyFromSku] = useState("FT-BLK");
+  const [copiedSku, setCopiedSku] = useState("");
+  const [copiedName, setCopiedName] = useState("");
+  const [newMaterialReorderPoint, setNewMaterialReorderPoint] = useState("0");
+  const [newMaterialSupplier, setNewMaterialSupplier] = useState("Manuaalinen lisäys");
+
+  const activeProducts = useMemo(() => products.filter((p) => !p.archived), [products]);
+
+  const openBatches = useMemo(() => planned.filter((b) => !b.completed), [planned]);
+  const completedBatches = useMemo(() => planned.filter((b) => b.completed), [planned]);
+
+  const demand = useMemo(() => {
+    const totals = {};
+    openBatches.forEach((batch) => {
+      const product = getProductFromList(products, batch.sku);
+      if (!product) return;
+      product.bom.forEach((row) => {
+        if (!totals[row.material]) totals[row.material] = { qty: 0, unit: row.unit };
+        totals[row.material].qty += Number(row.qty || 0) * Number(batch.quantity || 0);
+      });
+    });
+    return totals;
+  }, [openBatches, products]);
+
+  const consumed = useMemo(() => {
+    const totals = {};
+    completedBatches.forEach((batch) => {
+      const product = getProductFromList(products, batch.sku);
+      if (!product) return;
+      product.bom.forEach((row) => {
+        if (!totals[row.material]) totals[row.material] = { qty: 0, unit: row.unit };
+        totals[row.material].qty += Number(row.qty || 0) * Number(batch.quantity || 0);
+      });
+    });
+    return totals;
+  }, [completedBatches, products]);
+
+  const inventoryView = useMemo(() => {
+    return inventory.map((item) => {
+      const used = consumed[item.material]?.qty || 0;
+      const currentStock = Number(item.onHand || 0) - used;
+      const reserved = demand[item.material]?.qty || 0;
+      const afterPlan = currentStock - reserved;
+      const shortage = afterPlan < 0 ? Math.abs(afterPlan) : 0;
+      const reorderNeeded = afterPlan < Number(item.reorderPoint || 0);
+      return { ...item, used, currentStock, reserved, afterPlan, shortage, reorderNeeded };
+    });
+  }, [inventory, demand, consumed]);
+
+  const procurement = useMemo(() => {
+    return inventoryView
+      .filter((x) => x.shortage > 0 || x.afterPlan < Number(x.reorderPoint || 0))
+      .map((x) => {
+        const target = Math.max(Number(x.reorderPoint || 0), 0);
+        const orderQty = x.shortage > 0 ? x.shortage + target : target - x.afterPlan;
+        return {
+          material: x.material,
+          supplier: x.supplier,
+          unit: x.unit,
+          orderQty: Math.max(orderQty, 0),
+        };
+      });
+  }, [inventoryView]);
+
+  const openBatchCount = openBatches.length;
+  const criticalAlerts = inventoryView.filter((x) => x.shortage > 0);
+
+  function updateInventoryValue(material, field, value) {
+    setInventory((prev) =>
+      prev.map((item) =>
+        item.material === material ? { ...item, [field]: value === "" ? "" : Number(value) } : item
+      )
+    );
+  }
+
+  function updateProductField(sku, field, value) {
+    setProducts((prev) => prev.map((product) => (product.sku === sku ? { ...product, [field]: value } : product)));
+  }
+
+  function updateBomRow(sku, index, field, value) {
+    setProducts((prev) =>
+      prev.map((product) =>
+        product.sku === sku
+          ? {
+              ...product,
+              bom: product.bom.map((row, i) =>
+                i === index ? { ...row, [field]: field === "qty" ? (value === "" ? "" : Number(value)) : value } : row
+              ),
+            }
+          : product
+      )
+    );
+  }
+
+  function addBomRow(sku) {
+    if (!newBomMaterial || !newBomQty || !newBomUnit) return;
+
+    const materialExists = inventory.some((item) => item.material === newBomMaterial);
+    if (!materialExists) {
+      setInventory((prev) => [
+        ...prev,
+        {
+          material: newBomMaterial,
+          onHand: 0,
+          unit: newBomUnit,
+          reorderPoint: Number(newMaterialReorderPoint || 0),
+          supplier: newMaterialSupplier || "Manuaalinen lisäys",
+        },
+      ]);
+    }
+
+    setProducts((prev) =>
+      prev.map((product) =>
+        product.sku === sku
+          ? {
+              ...product,
+              bom: [...product.bom, { material: newBomMaterial, qty: Number(newBomQty), unit: newBomUnit }],
+            }
+          : product
+      )
+    );
+
+    setNewBomMaterial("");
+    setNewBomQty("");
+    setNewBomUnit("m²");
+    setNewMaterialReorderPoint("0");
+    setNewMaterialSupplier("Manuaalinen lisäys");
+  }
+
+  function removeBomRow(sku, index) {
+    setProducts((prev) =>
+      prev.map((product) =>
+        product.sku === sku ? { ...product, bom: product.bom.filter((_, i) => i !== index) } : product
+      )
+    );
+  }
+
+  function addProduct() {
+    if (!newProductSku || !newProductName) return;
+    const exists = products.some((p) => p.sku === newProductSku);
+    if (exists) return;
+    setProducts((prev) => [...prev, { sku: newProductSku, name: newProductName, archived: false, bom: [] }]);
+    setSelectedSku(newProductSku);
+    setNewSku(newProductSku);
+    setNewProductSku("");
+    setNewProductName("");
+  }
+
+  function copyProduct() {
+    if (!copyFromSku || !copiedSku || !copiedName) return;
+    const source = products.find((p) => p.sku === copyFromSku);
+    if (!source) return;
+    const exists = products.some((p) => p.sku === copiedSku);
+    if (exists) return;
+    setProducts((prev) => [
+      ...prev,
+      { ...source, sku: copiedSku, name: copiedName, archived: false, bom: source.bom.map((row) => ({ ...row })) },
+    ]);
+    setSelectedSku(copiedSku);
+    setNewSku(copiedSku);
+    setCopiedSku("");
+    setCopiedName("");
+  }
+
+  function toggleArchiveProduct(sku) {
+    setProducts((prev) => prev.map((product) => (product.sku === sku ? { ...product, archived: !product.archived } : product)));
+    if (selectedSku === sku) {
+      const next = activeProducts.find((p) => p.sku !== sku);
+      if (next) setSelectedSku(next.sku);
+    }
+  }
+
+  function addBatch() {
+    const qty = Number(newQty);
+    if (!newSku || !qty || qty <= 0) return;
+    const nextNo = `#${183 + planned.length}`;
+    setPlanned((prev) => [
+      ...prev,
+      { batchNo: nextNo, sku: newSku, quantity: qty, due: newDue, status: "Planned", completed: false },
+    ]);
+  }
+
+  function toggleCompleted(batchNo) {
+    setPlanned((prev) =>
+      prev.map((b) =>
+        b.batchNo === batchNo ? { ...b, completed: !b.completed, status: !b.completed ? "Completed" : "Planned" } : b
+      )
+    );
+  }
+
+  function removeBatch(batchNo) {
+    setPlanned((prev) => prev.filter((b) => b.batchNo !== batchNo));
+  }
+
+  function exportBackup() {
+    const payload = { exportedAt: new Date().toISOString(), products, inventory, planned };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `verstas-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="min-h-screen bg-[#f5f1ea] p-3 sm:p-4 md:p-8">
+      <div className="mx-auto max-w-7xl space-y-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-2">
+            <div className="flex items-center gap-3">
+              <div className="rounded-full border border-[#c8b8a6] bg-[#efe6da] px-4 py-2 text-xs tracking-[0.25em] text-[#3b2f2a]">
+                KASPERI
+              </div>
+              <h1 className="text-2xl font-semibold tracking-tight text-[#3b2f2a] sm:text-3xl">Verstas tuotantosuunnittelu</h1>
+            </div>
+            <p className="text-sm text-[#6b5b4d]">
+              Tuotantoerät, materiaalimenekki, varasto ja hankinnat samassa käyttöliittymässä.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap lg:justify-end">
+            <Badge variant="outline" className="rounded-full px-3 py-1 text-sm">{openBatchCount} avointa erää</Badge>
+            <Badge variant={criticalAlerts.length ? "destructive" : "secondary"} className="rounded-full px-3 py-1 text-sm">
+              {criticalAlerts.length ? `${criticalAlerts.length} kriittistä puutetta` : "Ei kriittisiä puutteita"}
+            </Badge>
+            <Button onClick={exportBackup} variant="outline" className="rounded-full border-[#c8b8a6]">
+              <Download className="mr-2 h-4 w-4" /> Export / backup
+            </Button>
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <Card className="rounded-2xl border border-[#e5ded3] shadow-sm bg-white/60">
+            <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-sm"><Scissors className="h-4 w-4" /> Avoimet tuotantoerät</CardTitle></CardHeader>
+            <CardContent><div className="text-xl font-semibold sm:text-2xl">{openBatchCount}</div><p className="text-xs text-[#8a7a6a]">tekemättä olevat erät</p></CardContent>
+          </Card>
+          <Card className="rounded-2xl border border-[#e5ded3] shadow-sm bg-white/60">
+            <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-sm"><Package className="h-4 w-4" /> Materiaalit</CardTitle></CardHeader>
+            <CardContent><div className="text-xl font-semibold sm:text-2xl">{Object.keys(demand).length}</div><p className="text-xs text-[#8a7a6a]">materiaalia käytössä</p></CardContent>
+          </Card>
+          <Card className="rounded-2xl border border-[#e5ded3] shadow-sm bg-white/60">
+            <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-sm"><Clock3 className="h-4 w-4" /> Valmistuneet erät</CardTitle></CardHeader>
+            <CardContent><div className="text-xl font-semibold sm:text-2xl">{completedBatches.length}</div><p className="text-xs text-[#8a7a6a]">vähennetty varastosta</p></CardContent>
+          </Card>
+          <Card className="rounded-2xl border border-[#e5ded3] shadow-sm bg-white/60">
+            <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-sm"><ShoppingCart className="h-4 w-4" /> Hankittavat materiaalit</CardTitle></CardHeader>
+            <CardContent><div className="text-xl font-semibold sm:text-2xl">{procurement.length}</div><p className="text-xs text-[#8a7a6a]">materiaalia ostolistalla</p></CardContent>
+          </Card>
+        </div>
+
+        <Tabs defaultValue="planning" className="space-y-4">
+          <TabsList className="grid w-full grid-cols-2 gap-2 rounded-2xl bg-transparent p-0 sm:grid-cols-3 xl:grid-cols-6">
+            <TabsTrigger className="rounded-xl border border-[#d6cabd] bg-white/70 data-[state=active]:bg-[#3b2f2a] data-[state=active]:text-white" value="planning">Tuotantoerät</TabsTrigger>
+            <TabsTrigger className="rounded-xl border border-[#d6cabd] bg-white/70 data-[state=active]:bg-[#3b2f2a] data-[state=active]:text-white" value="products">Tuotteet</TabsTrigger>
+            <TabsTrigger className="rounded-xl border border-[#d6cabd] bg-white/70 data-[state=active]:bg-[#3b2f2a] data-[state=active]:text-white" value="materials">Materiaalitarve</TabsTrigger>
+            <TabsTrigger className="rounded-xl border border-[#d6cabd] bg-white/70 data-[state=active]:bg-[#3b2f2a] data-[state=active]:text-white" value="inventory">Varasto</TabsTrigger>
+            <TabsTrigger className="rounded-xl border border-[#d6cabd] bg-white/70 data-[state=active]:bg-[#3b2f2a] data-[state=active]:text-white" value="stock-admin">Varaston ylläpito</TabsTrigger>
+            <TabsTrigger className="rounded-xl border border-[#d6cabd] bg-white/70 data-[state=active]:bg-[#3b2f2a] data-[state=active]:text-white" value="procurement">Hankinnat</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="planning">
+            <div className="grid gap-4 xl:grid-cols-[1.1fr,1.9fr]">
+              <Card className="rounded-2xl border border-[#e5ded3] shadow-sm bg-white/60">
+                <CardHeader><CardTitle>Lisää uusi tuotantoerä</CardTitle></CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="space-y-2">
+                    <div className="text-sm font-medium">Laukkumalli / SKU</div>
+                    <Select value={newSku} onValueChange={setNewSku}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {activeProducts.map((p) => (
+                          <SelectItem key={p.sku} value={p.sku}>{p.sku} — {p.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <div className="text-sm font-medium">Määrä</div>
+                      <Input value={newQty} onChange={(e) => setNewQty(e.target.value)} />
+                    </div>
+                    <div className="space-y-2">
+                      <div className="text-sm font-medium">Tavoitepäivä</div>
+                      <Input type="date" value={newDue} onChange={(e) => setNewDue(e.target.value)} />
+                    </div>
+                  </div>
+                  <Button onClick={addBatch} className="w-full rounded-xl bg-[#3b2f2a] hover:bg-[#4a3b34] text-white"><Plus className="mr-2 h-4 w-4" /> Lisää suunnitelmaan</Button>
+                  <div className="rounded-xl border bg-slate-50 p-3 text-sm text-[#6b5b4d]">
+                    Tähän voidaan myöhemmin lisätä vastuuhenkilö, työvaihe ja linkki työohjeeseen.
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="rounded-2xl border border-[#e5ded3] shadow-sm bg-white/60">
+                <CardHeader><CardTitle>Suunnitellut tuotantoerät</CardTitle></CardHeader>
+                <CardContent>
+                  <SectionTable>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Erä</TableHead>
+                          <TableHead>SKU</TableHead>
+                          <TableHead>Tuote</TableHead>
+                          <TableHead className="text-right">Määrä</TableHead>
+                          <TableHead className="min-w-[110px]">Due</TableHead>
+                          <TableHead>Tila</TableHead>
+                          <TableHead className="text-right">Kuittaa</TableHead>
+                          <TableHead></TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {planned.map((batch) => {
+                          const p = getProductFromList(products, batch.sku);
+                          return (
+                            <TableRow key={batch.batchNo}>
+                              <TableCell className="font-medium">{batch.batchNo}</TableCell>
+                              <TableCell>{batch.sku}</TableCell>
+                              <TableCell>{p?.name}</TableCell>
+                              <TableCell className="text-right">{batch.quantity}</TableCell>
+                              <TableCell>{batch.due}</TableCell>
+                              <TableCell>
+                                <Badge variant={batch.completed ? "secondary" : "default"} className="rounded-full border-[#c8b8a6]">
+                                  {batch.completed ? "Valmis" : "Tekemättä"}
+                                </Badge>
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <Button
+                                  variant={batch.completed ? "secondary" : "default"}
+                                  size="sm"
+                                  onClick={() => toggleCompleted(batch.batchNo)}
+                                  className="rounded-xl bg-[#3b2f2a] hover:bg-[#4a3b34] text-white"
+                                >
+                                  {batch.completed ? "Peru kuittaus" : "Kuittaa valmiiksi"}
+                                </Button>
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <Button variant="ghost" size="sm" onClick={() => removeBatch(batch.batchNo)}>
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </SectionTable>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="products">
+            <div className="grid gap-4 xl:grid-cols-[1fr,1.6fr]">
+              <Card className="rounded-2xl border border-[#e5ded3] shadow-sm bg-white/60">
+                <CardHeader><CardTitle>Luo tai kopioi tuote</CardTitle></CardHeader>
+                <CardContent className="space-y-6">
+                  <div className="space-y-4">
+                    <div className="text-sm font-semibold">Luo uusi tuote manuaalisesti</div>
+                    <div className="space-y-2">
+                      <div className="text-sm font-medium">SKU</div>
+                      <Input value={newProductSku} onChange={(e) => setNewProductSku(e.target.value)} placeholder="esim. TOTE-BRN-01" />
+                    </div>
+                    <div className="space-y-2">
+                      <div className="text-sm font-medium">Tuotteen nimi</div>
+                      <Input value={newProductName} onChange={(e) => setNewProductName(e.target.value)} placeholder="esim. Työlaukku ruskea" />
+                    </div>
+                    <Button onClick={addProduct} className="w-full rounded-xl bg-[#3b2f2a] hover:bg-[#4a3b34] text-white">
+                      <Plus className="mr-2 h-4 w-4" /> Lisää uusi tuote
+                    </Button>
+                  </div>
+
+                  <div className="rounded-2xl border p-4 space-y-4">
+                    <div className="text-sm font-semibold">Kopioi olemassa oleva tuote pohjaksi uudelle</div>
+                    <div className="space-y-2">
+                      <div className="text-sm font-medium">Kopioi tuotteesta</div>
+                      <Select value={copyFromSku} onValueChange={setCopyFromSku}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {activeProducts.map((p) => (
+                            <SelectItem key={p.sku} value={p.sku}>{p.sku} — {p.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <div className="text-sm font-medium">Uuden tuotteen SKU</div>
+                      <Input value={copiedSku} onChange={(e) => setCopiedSku(e.target.value)} placeholder="esim. FT-BLK-V2" />
+                    </div>
+                    <div className="space-y-2">
+                      <div className="text-sm font-medium">Uuden tuotteen nimi</div>
+                      <Input value={copiedName} onChange={(e) => setCopiedName(e.target.value)} placeholder="esim. Fold Top musta uusi versio" />
+                    </div>
+                    <Button onClick={copyProduct} className="w-full rounded-xl bg-[#3b2f2a] hover:bg-[#4a3b34] text-white">
+                      <Copy className="mr-2 h-4 w-4" /> Kopioi tuotteeksi
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="rounded-2xl border border-[#e5ded3] shadow-sm bg-white/60">
+                <CardHeader><CardTitle>Muokkaa tuotetta, materiaalimenekkiä ja arkistointia</CardTitle></CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div className="space-y-2">
+                      <div className="text-sm font-medium">Valitse tuote</div>
+                      <Select value={selectedSku} onValueChange={setSelectedSku}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {activeProducts.map((p) => (
+                            <SelectItem key={p.sku} value={p.sku}>{p.sku} — {p.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <div className="text-sm font-medium">Tuotteen nimi</div>
+                      <Input value={getProductFromList(products, selectedSku)?.name || ""} onChange={(e) => updateProductField(selectedSku, "name", e.target.value)} />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <Button variant="outline" onClick={() => toggleArchiveProduct(selectedSku)} className="rounded-xl border-[#c8b8a6] text-[#3b2f2a]">
+                      <Archive className="mr-2 h-4 w-4" />
+                      {getProductFromList(products, selectedSku)?.archived ? "Palauta arkistosta" : "Arkistoi tuote"}
+                    </Button>
+                  </div>
+
+                  <SectionTable>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="min-w-[180px]">Materiaali</TableHead>
+                          <TableHead className="text-right">Menekki / kpl</TableHead>
+                          <TableHead>Yksikkö</TableHead>
+                          <TableHead></TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {(getProductFromList(products, selectedSku)?.bom || []).map((row, index) => (
+                          <TableRow key={`${selectedSku}-${index}`}>
+                            <TableCell>
+                              <Input value={row.material} onChange={(e) => updateBomRow(selectedSku, index, "material", e.target.value)} />
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Input type="number" step="0.001" value={row.qty} onChange={(e) => updateBomRow(selectedSku, index, "qty", e.target.value)} className="w-full text-right sm:ml-auto sm:w-28" />
+                            </TableCell>
+                            <TableCell>
+                              <Input value={row.unit} onChange={(e) => updateBomRow(selectedSku, index, "unit", e.target.value)} className="w-full sm:w-24" />
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button variant="ghost" size="sm" onClick={() => removeBomRow(selectedSku, index)}>
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </SectionTable>
+
+                  <div className="rounded-2xl border p-4">
+                    <div className="mb-3 text-sm font-medium">Lisää uusi materiaalirivi tuotteelle — ja samalla materiaalirekisteriin, jos materiaalia ei vielä ole</div>
+                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[1.4fr,0.7fr,0.5fr,0.8fr,1fr,auto]">
+                      <Input value={newBomMaterial} onChange={(e) => setNewBomMaterial(e.target.value)} placeholder="Materiaali" />
+                      <Input type="number" step="0.001" value={newBomQty} onChange={(e) => setNewBomQty(e.target.value)} placeholder="Menekki" />
+                      <Input value={newBomUnit} onChange={(e) => setNewBomUnit(e.target.value)} placeholder="Yksikkö" />
+                      <Input type="number" step="0.001" value={newMaterialReorderPoint} onChange={(e) => setNewMaterialReorderPoint(e.target.value)} placeholder="Minimitaso" />
+                      <Input value={newMaterialSupplier} onChange={(e) => setNewMaterialSupplier(e.target.value)} placeholder="Toimittaja" />
+                      <Button onClick={() => addBomRow(selectedSku)} className="rounded-xl bg-[#3b2f2a] hover:bg-[#4a3b34] text-white">
+                        <Plus className="mr-2 h-4 w-4" /> Lisää rivi
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="materials">
+            <Card className="rounded-2xl border border-[#e5ded3] shadow-sm bg-white/60">
+              <CardHeader><CardTitle>Tekemättömien erien materiaalitarve yhteensä</CardTitle></CardHeader>
+              <CardContent>
+                <SectionTable>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="min-w-[180px]">Materiaali</TableHead>
+                        <TableHead className="text-right">Tarve</TableHead>
+                        <TableHead>Yksikkö</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {Object.entries(demand).map(([material, row]) => (
+                        <TableRow key={material}>
+                          <TableCell className="font-medium">{material}</TableCell>
+                          <TableCell className="text-right">{num(row.qty)}</TableCell>
+                          <TableCell>{row.unit}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </SectionTable>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="inventory">
+            <Card className="rounded-2xl border border-[#e5ded3] shadow-sm bg-white/60">
+              <CardHeader><CardTitle>Varastotilanne ja hälytykset</CardTitle></CardHeader>
+              <CardContent>
+                <SectionTable>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="min-w-[180px]">Materiaali</TableHead>
+                        <TableHead className="text-right">Alkusaldo</TableHead>
+                        <TableHead className="text-right">Kulunut valmiisiin</TableHead>
+                        <TableHead className="text-right">Nyt varastossa</TableHead>
+                        <TableHead className="text-right">Tarve avoimiin</TableHead>
+                        <TableHead className="text-right">Jäljelle suunnitelman jälkeen</TableHead>
+                        <TableHead className="text-right">Minimitaso</TableHead>
+                        <TableHead>Hälytys</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {inventoryView.map((row) => (
+                        <TableRow key={row.material}>
+                          <TableCell className="font-medium">{row.material}</TableCell>
+                          <TableCell className="text-right">{num(row.onHand)} {row.unit}</TableCell>
+                          <TableCell className="text-right">{num(row.used)} {row.unit}</TableCell>
+                          <TableCell className="text-right">{num(row.currentStock)} {row.unit}</TableCell>
+                          <TableCell className="text-right">{num(row.reserved)} {row.unit}</TableCell>
+                          <TableCell className="text-right">{num(row.afterPlan)} {row.unit}</TableCell>
+                          <TableCell className="text-right">{num(row.reorderPoint)} {row.unit}</TableCell>
+                          <TableCell>
+                            {row.shortage > 0 ? (
+                              <Badge variant="destructive" className="rounded-full border-[#c8b8a6]"><AlertTriangle className="mr-1 h-3 w-3" /> Puute</Badge>
+                            ) : row.reorderNeeded ? (
+                              <Badge variant="outline" className="rounded-full border-[#c8b8a6]">Täydennä pian</Badge>
+                            ) : (
+                              <Badge variant="outline" className="rounded-full border-[#c8b8a6]">OK</Badge>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </SectionTable>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="stock-admin">
+            <Card className="rounded-2xl border border-[#e5ded3] shadow-sm bg-white/60">
+              <CardHeader><CardTitle>Varaston ylläpito</CardTitle></CardHeader>
+              <CardContent className="space-y-4">
+                <div className="rounded-xl border bg-slate-50 p-3 text-sm text-[#6b5b4d]">
+                  Tällä sivulla voit syöttää käsin verstaalla oikeasti varastossa olevat materiaalimäärät. Nämä määrät toimivat järjestelmän lähtösaldona.
+                </div>
+                <SectionTable>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="min-w-[180px]">Materiaali</TableHead>
+                        <TableHead>Yksikkö</TableHead>
+                        <TableHead className="min-w-[140px]">Toimittaja</TableHead>
+                        <TableHead className="text-right">Varastossa nyt</TableHead>
+                        <TableHead className="text-right">Minimitaso</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {inventory.map((row) => (
+                        <TableRow key={row.material}>
+                          <TableCell className="font-medium">{row.material}</TableCell>
+                          <TableCell>{row.unit}</TableCell>
+                          <TableCell>{row.supplier}</TableCell>
+                          <TableCell className="text-right">
+                            <Input type="number" step="0.001" value={row.onHand} onChange={(e) => updateInventoryValue(row.material, "onHand", e.target.value)} className="w-full text-right sm:ml-auto sm:w-32" />
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Input type="number" step="0.001" value={row.reorderPoint} onChange={(e) => updateInventoryValue(row.material, "reorderPoint", e.target.value)} className="w-full text-right sm:ml-auto sm:w-32" />
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </SectionTable>
+                <div className="flex justify-end">
+                  <Button className="rounded-xl bg-[#3b2f2a] hover:bg-[#4a3b34] text-white"><Save className="mr-2 h-4 w-4" /> Tallenna varastosaldot</Button>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="procurement">
+            <div className="grid gap-4 xl:grid-cols-[1.4fr,1fr]">
+              <Card className="rounded-2xl border border-[#e5ded3] shadow-sm bg-white/60">
+                <CardHeader><CardTitle>Ostosuositus seuraaville erille</CardTitle></CardHeader>
+                <CardContent>
+                  <SectionTable>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="min-w-[180px]">Materiaali</TableHead>
+                          <TableHead className="min-w-[140px]">Toimittaja</TableHead>
+                          <TableHead className="text-right">Tilaa</TableHead>
+                          <TableHead>Yksikkö</TableHead>
+                          <TableHead>Tilausperuste</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {procurement.map((row) => (
+                          <TableRow key={row.material}>
+                            <TableCell className="font-medium">{row.material}</TableCell>
+                            <TableCell>{row.supplier}</TableCell>
+                            <TableCell className="text-right">{num(row.orderQty)}</TableCell>
+                            <TableCell>{row.unit}</TableCell>
+                            <TableCell>Tarvitaan avoimiin tuotantoeriin</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </SectionTable>
+                </CardContent>
+              </Card>
+
+              <Card className="rounded-2xl border border-[#e5ded3] shadow-sm bg-white/60">
+                <CardHeader><CardTitle className="flex items-center gap-2"><ShoppingCart className="h-4 w-4" /> Tärkein logiikka oikeaan versioon</CardTitle></CardHeader>
+                <CardContent className="space-y-3 text-sm text-slate-700">
+                  <div className="rounded-xl border p-3">1. Avoimet erät määrittävät tulevan materiaalitarpeen.</div>
+                  <div className="rounded-xl border p-3">2. Vasta valmiiksi kuitattu erä vähentää materiaalit varastosta.</div>
+                  <div className="rounded-xl border p-3">3. Ostolista lasketaan nykyisen varaston ja tekemättömien erien erotuksesta.</div>
+                  <div className="rounded-xl border p-3">4. Erät pidetään aikajärjestyksessä: vanhimpia kuitataan valmiiksi, uusia lisätään loppuun.</div>
+                  <div className="rounded-xl border p-3">5. Punaisen solun kirjainmerkintä voidaan korvata yhdellä Valmis-kuittauksella käyttöliittymässä.</div>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+        </Tabs>
+      </div>
+    </div>
+  );
+}
